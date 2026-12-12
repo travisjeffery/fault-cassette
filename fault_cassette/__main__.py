@@ -1,5 +1,7 @@
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
 
 from . import example
@@ -19,6 +21,16 @@ def replay(path):
     return tuple(obj["steps"])
 
 
+def report(*fields):
+    try:
+        print(*fields, flush=True)
+    except OSError:
+        # Prevent a second flush at interpreter shutdown from replacing exit 2.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        raise
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("fixture", choices=["healthy", "broken", "fixed"])
@@ -36,9 +48,9 @@ def main():
             steps, attempts = reduce_failure(steps, evaluate)
             with args.reduce_to.open("x", encoding="utf-8") as f:
                 f.write(json.dumps({"schema": 1, "steps": steps}) + "\n")
-            print("deletion trials:", attempts)
+            report("deletion trials:", attempts)
             r = evaluate(steps)
-        print(r.status, "expected:", r.expected, "actual:", r.actual)
+        report(r.status, "expected:", r.expected, "actual:", r.actual)
         return {"pass": 0, "failure": 1, "inconclusive": 3}[r.status]
     except (ValueError, OSError, RecursionError) as exc:
         p.exit(2, f"harness error: {exc}\n")
